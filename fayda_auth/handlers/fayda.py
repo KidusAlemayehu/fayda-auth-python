@@ -1,4 +1,5 @@
-from typing import Any, Dict, Optional
+import requests
+from typing import Dict, Any
 from ..utils.responses import SuccessResponse, ErrorResponse
 from ..utils.utils import fayda_unique_code_verifier_generator, fayda_unique_code_challenge_generator
 from ..utils.random import generate_random_string, random_csrf_token_generator
@@ -19,6 +20,7 @@ class FaydaOAuthHandler:
         self.private_key = private_key
         self.client_assertion_type = client_assertion_type
         self.token_verifier = token_verifier
+        self.http_client = requests.Session()
 
     def authorize(self, host_manager: HostConfigManager, request_origin: str, request_referer: str = "") -> Dict[str, str]:
         redirect_uri = host_manager.get_redirect_uri(request_origin)
@@ -86,7 +88,13 @@ class FaydaOAuthHandler:
             self.token_url,
             self.client_id,
             self.client_assertion_type,
-            self.private_key
+            self.private_key,
+            session=self.http_client
+        )
+        user_info = fetch_user_info_from_fayda(
+            token_data['access_token'], 
+            self.user_info_url,
+            session=self.http_client
         )
         id_token_claims = self.token_verifier.verify_id_token(token_data.get('id_token'), stored_nonce)
         user_info = fetch_user_info_from_fayda(
