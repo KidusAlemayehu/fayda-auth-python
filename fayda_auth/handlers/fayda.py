@@ -6,11 +6,12 @@ from ..utils.random import generate_random_string, random_csrf_token_generator
 from ..utils.validators import validate
 from ..services.token_exchange import fayda_oauth_get_token
 from ..services.user_info import fetch_user_info_from_fayda
+from ..services.verification import TokenVerifier
 from ..exceptions import FaydaAuthError
 from ..config.hosts import HostConfigManager
 
 class FaydaOAuthHandler:
-    def __init__(self, redis_client, client_id: str, authorize_url: str, token_url: str, user_info_url: str, private_key: str, client_assertion_type: str):
+    def __init__(self, redis_client, client_id: str, authorize_url: str, token_url: str, user_info_url: str, private_key: str, client_assertion_type: str, token_verifier: Optional[TokenVerifier] = None):
         self.redis = redis_client
         self.client_id = client_id
         self.authorize_url = authorize_url
@@ -18,6 +19,7 @@ class FaydaOAuthHandler:
         self.user_info_url = user_info_url
         self.private_key = private_key
         self.client_assertion_type = client_assertion_type
+        self.token_verifier = token_verifier
         self.http_client = requests.Session()
 
     def authorize(self, host_manager: HostConfigManager, request_origin: str, request_referer: str = "") -> Dict[str, str]:
@@ -28,12 +30,14 @@ class FaydaOAuthHandler:
         state_csrf_token = random_csrf_token_generator()
         code_verifier = fayda_unique_code_verifier_generator()
         challenge = fayda_unique_code_challenge_generator(code_verifier)
+        nonce = generate_random_string(32)
 
         session_id = generate_random_string(32)
         session_data = {
             "csrf_token": state_csrf_token,
             "code_verifier": code_verifier,
-            "redirect_uri": redirect_uri
+            "redirect_uri": redirect_uri,
+            "nonce": nonce
         }
         self.redis.hmset(session_id, session_data)
         self.redis.expire(session_id, 15 * 60)
@@ -45,7 +49,8 @@ class FaydaOAuthHandler:
             "code_challenge": challenge,
             "code_challenge_method": "S256",
             "scope": "openid profile email",
-            "state": state_csrf_token
+            "state": state_csrf_token,
+            "nonce": nonce
         }
         auth_url = f"{self.authorize_url}?{'&'.join(f'{k}={v}' for k, v in auth_params.items())}"
 
@@ -57,6 +62,8 @@ class FaydaOAuthHandler:
         }, 200).__dict__()
 
     def authenticate(self, session_id: str, auth_code: str, csrf_token: str) -> Dict[str, Any]:
+        if self.token_verifier is None:
+            raise FaydaAuthError("Token verifier is not configured", 500)
         request_body = {"session_id": session_id, "auth_code": auth_code, "csrf_token": csrf_token}
         errors = validate(request_body, AuthRequest)
         if errors:
@@ -69,6 +76,10 @@ class FaydaOAuthHandler:
         stored_csrf = session_data[b'csrf_token'].decode('utf-8')
         if stored_csrf != csrf_token:
             raise FaydaAuthError("Invalid CSRF token", 401)
+
+        stored_nonce = session_data.get(b'nonce', b'').decode('utf-8')
+        if not stored_nonce:
+            raise FaydaAuthError("Session has no nonce; start the login again", 400)
 
         token_data = fayda_oauth_get_token(
             auth_code,
@@ -84,6 +95,13 @@ class FaydaOAuthHandler:
             token_data['access_token'], 
             self.user_info_url,
             session=self.http_client
+        )
+        id_token_claims = self.token_verifier.verify_id_token(token_data.get('id_token'), stored_nonce)
+        user_info = fetch_user_info_from_fayda(
+            token_data['access_token'],
+            self.user_info_url,
+            verifier=self.token_verifier,
+            expected_subject=id_token_claims['sub'],
         )
 
         return SuccessResponse("User authenticated successfully", user_info, 200).__dict__()

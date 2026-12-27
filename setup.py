@@ -14,8 +14,8 @@ setup(
         "setuptools"=="78.1.0"
         "jwcrypto">="1.5.0"
     ],
-    author="Awura Computing PLC",
-    author_email="@awuraplc.org",
+    author="Kidus Alemayehu",
+    author_email="kidusalemayehu705@gmail.com",
     description="A python library package for Fayda Esignet authentication",
     url="",
     classifiers=[
