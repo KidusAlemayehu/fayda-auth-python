@@ -116,7 +116,30 @@ FAYDA_OAUTH_PRIVATE_KEY=<base64_encoded_jwk_private_key>
 FAYDA_AUTHORIZE_URL=https://esignet.example.com/authorize
 FAYDA_TOKEN_URL=https://esignet.example.com/v1/esignet/oauth/v2/token
 FAYDA_USER_INFO_URL=https://esignet.example.com/v1/esignet/oidc/userinfo
+FAYDA_ISSUER=https://esignet.example.com
+
+# Optional
+# FAYDA_JWKS_URL=https://esignet.example.com/.well-known/jwks.json
+# FAYDA_USERINFO_JWKS_URL=
+# FAYDA_CLOCK_SKEW_SECONDS=60
 ```
+
+`FAYDA_ISSUER` is required and must exactly match the issuer in eSignet's OpenID discovery document. These settings can also be passed to `FaydaAuth(...)` as `issuer=`, `jwks_url=`, `userinfo_jwks_url=`, and `clock_skew=`.
+
+## Token Verification
+
+`authenticate()` returns no user data unless the ID token and signed userinfo response are verified:
+
+- Only RS256, PS256 and ES256 signatures are accepted. ID token issuer, audience, `exp`, `iat`, optional `nbf`, and per-login `nonce` are checked with 60 seconds of clock skew. When there are multiple audiences, `azp` must match the client ID.
+- Userinfo JWT signatures and time claims are verified. Its `iss` and `aud` are checked when present, and its `sub` must match the verified ID token's `sub`. Encrypted JWE and unsigned JSON userinfo are rejected.
+- The JWKS URL is read from `<FAYDA_ISSUER>/.well-known/openid-configuration`, unless `FAYDA_JWKS_URL` is set. Keys are cached for an hour; an unknown `kid` triggers a rate-limited refresh to support key rotation. Set `FAYDA_USERINFO_JWKS_URL` if userinfo uses a different key set.
+
+### Upgrading
+
+- `FAYDA_ISSUER` (or `issuer=`) is required.
+- Custom `FaydaOAuthHandler` instances need `token_verifier=TokenVerifier(...)`; direct calls to `fetch_user_info_from_fayda` need `verifier=` and `expected_subject=`.
+- Logins started before this change have no nonce in their Redis session and must be restarted.
+- Plain JSON userinfo is rejected.
 
 > **Security Note:** `FAYDA_OAUTH_PRIVATE_KEY` must be a base64-encoded JWK (JSON Web Key) RSA private key. Keep this strictly confidential.
 
@@ -233,4 +256,4 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 ---
 ## Developed By
 **[Awura Computing PLC](https://awura.tech/)** | Addis Ababa, Ethiopia  
-**Core Maintainer & Original Author:** Kidus Alemayehu
+**Core Maintainer & Original Author:** Kidus Aleayehu (kidusalemayehu705@gmail.com)

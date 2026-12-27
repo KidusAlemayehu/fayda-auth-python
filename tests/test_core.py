@@ -13,6 +13,7 @@ class TestFaydaAuth(unittest.TestCase):
             user_info_url="https://test.com/userinfo",
             private_key="dGVzdF9rZXk=",  # base64 encoded "test_key"
             client_assertion_type="test_type",
+            issuer="https://test.com",
             host_configs={"http://example.com": "http://example.com/callback"}
         )
 
@@ -22,6 +23,7 @@ class TestFaydaAuth(unittest.TestCase):
         result = self.auth.authorize("http://example.com")
         self.assertEqual(result['status_code'], 200)
         self.assertIn('auth_url', result['data'])
+        self.assertIn('nonce=', result['data']['auth_url'])
 
 if __name__ == '__main__':
     unittest.main()
