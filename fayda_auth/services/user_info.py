@@ -23,11 +23,8 @@ def fetch_user_info_from_fayda(
         headers={"Authorization": f"Bearer {access_token}"},
         verify=True,
     )
-def fetch_user_info_from_fayda(access_token: str, user_info_url: str, session: requests.Session = None) -> dict:
-    http = session or requests
-    response = http.get(user_info_url, headers={"Authorization": f"Bearer {access_token}"}, verify=True)
     if response.status_code != 200:
         logging.error("User info request failed: %s", response.status_code)
-        raise Exception(f"Unexpected status code: {response.status_code}")
+        raise FaydaAuthError(f"User info request failed: {response.status_code}", 502)
 
     return verifier.verify_userinfo(response.text, expected_subject)

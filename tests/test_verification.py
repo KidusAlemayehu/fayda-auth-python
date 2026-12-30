@@ -289,8 +289,9 @@ class HandlerVerificationTests(unittest.TestCase):
                 "fayda_auth.handlers.fayda.fayda_oauth_get_token",
                 return_value={"access_token": "access-token", "id_token": id_token},
             ),
-            patch(
-                "fayda_auth.services.user_info.requests.get",
+            patch.object(
+                self.handler.http_client,
+                "get",
                 return_value=FakeResponse({}, text=userinfo_token),
             ) as userinfo_request,
         ):
