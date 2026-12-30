@@ -1,5 +1,5 @@
 import requests
-from typing import Dict, Any
+from typing import Any, Dict, Optional
 from ..utils.responses import SuccessResponse, ErrorResponse
 from ..utils.utils import fayda_unique_code_verifier_generator, fayda_unique_code_challenge_generator
 from ..utils.random import generate_random_string, random_csrf_token_generator
@@ -89,17 +89,13 @@ class FaydaOAuthHandler:
             self.client_id,
             self.client_assertion_type,
             self.private_key,
-            session=self.http_client
-        )
-        user_info = fetch_user_info_from_fayda(
-            token_data['access_token'], 
-            self.user_info_url,
-            session=self.http_client
+            session=self.http_client,
         )
         id_token_claims = self.token_verifier.verify_id_token(token_data.get('id_token'), stored_nonce)
         user_info = fetch_user_info_from_fayda(
             token_data['access_token'],
             self.user_info_url,
+            session=self.http_client,
             verifier=self.token_verifier,
             expected_subject=id_token_claims['sub'],
         )
